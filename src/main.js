@@ -306,7 +306,7 @@ function setFolded(folded) {
   $("btn-fold").textContent = folded ? "设置" : "收起来";
 }
 $("btn-fold").onclick = () => setFolded(!$("controls").classList.contains("folded"));
-// 设置默认收起，把画面让给棋盘：来的多半是下棋的人，种子、爱冒险、电脑多厉害是行家才动的东西。
+// 设置默认收起，把画面让给棋盘。展开后主区只放小朋友用得上的；种子、重演、爱冒险、玩法、谁的眼睛收在「大人用的设置」里。
 // 窄屏上棋谱和兵力表做成「战况」抽屉，和设置面板不同时展开
 setFolded(true);
 $("btn-record").onclick = () => {

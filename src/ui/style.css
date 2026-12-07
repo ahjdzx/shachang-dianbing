@@ -1,6 +1,6 @@
 /*
  * [INPUT]: 依赖 index.html 里的元素 id 与 class
- * [OUTPUT]: 提供界面样式：设置面板、战况面板（兵力表、棋谱）、胜率条、解说牌、终局横幅、入座按钮与开局牌，以及窄屏布局
+ * [OUTPUT]: 提供界面样式：设置面板（主区给小朋友，「大人用的设置」默认收起）、朱印（回棋乐园的链接）、战况面板（兵力表、棋谱）、胜率条、解说牌、终局横幅、入座按钮与开局牌，以及窄屏布局
  * [POS]: ui 的唯一成员。只管覆盖在画布上的 DOM 外观，不含任何逻辑；三维场景的观感归 render。
  *        界面是桌边的漆器小件：深漆底、金线描边、朱印点题。它要退到棋盘后面，所以不抢色、不抢动。
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
@@ -78,6 +78,9 @@ h1 { margin: 0; font: 400 21px/1 var(--kai); letter-spacing: 0.16em; color: var(
   box-shadow: inset 0 0 0 1.5px rgba(248, 227, 180, 0.5), 0 1px 2px rgba(0, 0, 0, 0.5);
   transform: rotate(-4deg);
 }
+/* 朱印也是回「棋乐园」的门：用绝对地址，镜像站上也不会断 */
+a.seal { text-decoration: none; transition: transform 0.2s var(--ease); }
+a.seal:hover { transform: rotate(0deg) scale(1.08); }
 .badge { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; line-height: 1; padding: 4px 7px; border-radius: 99px; border: 1px solid; white-space: nowrap; }
 .badge svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .badge.ok { color: #a8d6a0; border-color: rgba(168, 214, 160, 0.35); }
@@ -85,6 +88,8 @@ h1 { margin: 0; font: 400 21px/1 var(--kai); letter-spacing: 0.16em; color: var(
 
 /* ---- 控件 ---- */
 .row { display: flex; align-items: center; gap: var(--s2); }
+/* 暂停那一行放不下时整项换行，勾选框的字不拆开 */
+.row.play { flex-wrap: wrap; }
 .row.seed .k { color: var(--muted); }
 .row.seed code { flex: 1; font: 600 14px/1 ui-monospace, Menlo, monospace; letter-spacing: 0.14em; color: var(--gold); background: var(--well); padding: 7px 8px; border-radius: var(--r-s); text-align: center; }
 button {
@@ -123,7 +128,7 @@ select {
 }
 select:hover { border-color: rgba(233, 196, 106, 0.45); }
 label { color: var(--muted); }
-.check { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+.check { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; white-space: nowrap; }
 .check input { accent-color: var(--gold); width: 15px; height: 15px; margin: 0; }
 
 .more { display: grid; gap: var(--s3); border-top: 1px solid var(--line-soft); padding-top: var(--s3); }
@@ -176,6 +181,16 @@ input[type="range"]:hover::-webkit-slider-thumb { transform: scale(1.15); }
 .rules .rank i:nth-child(7) { font-size: 12px; }
 .rules .rank i:nth-child(8) { font-size: 11.5px; }
 .rules .rank i:nth-child(9) { font-size: 11px; color: var(--muted); }
+
+/* ---- 大人用的设置：默认收起，种子、重演、爱冒险这类小朋友用不上的放这里 ---- */
+.grown { border-top: 1px solid var(--line-soft); padding-top: var(--s3); }
+.grown summary { cursor: pointer; color: var(--faint); font-size: 12px; list-style: none; display: flex; align-items: center; gap: 6px; }
+.grown summary::-webkit-details-marker { display: none; }
+.grown summary::before { content: ""; width: 5px; height: 5px; border-right: 1.4px solid currentColor; border-bottom: 1.4px solid currentColor; transform: rotate(-45deg); transition: transform 0.2s var(--ease); }
+.grown[open] summary::before { transform: rotate(45deg); }
+.grown summary:hover { color: var(--muted); }
+.grown > .body { display: grid; gap: var(--s3); margin-top: var(--s3); }
+.badge.ok { display: none; }
 
 /* ---- 战况：双方、兵力表、棋谱 ---- */
 .armies { display: grid; gap: var(--s1); }
@@ -281,7 +296,7 @@ input[type="range"]:hover::-webkit-slider-thumb { transform: scale(1.15); }
 .seated, .panel.seat { display: none; }
 body[data-mode="play"] .seated { display: inline-flex; }
 body[data-mode="play"] .demo-only { display: none; }
-body[data-mode="play"] #seat-info { flex: 1; color: var(--muted); }
+body[data-mode="play"] #seat-info { flex: 1; color: var(--muted); white-space: nowrap; }
 body:not([data-mode="demo"]) .sit { display: none; }
 /* 点兵时只留棋盘和开局牌：战况、解说、胜率都还没有内容 */
 body[data-mode="muster"] :is(#record, .comment, #winbar, #btn-record, #controls .row.play, #controls .row.seed) { display: none; }
@@ -365,10 +380,10 @@ body:not([data-mode="play"]) .after .play-only { display: none; }
   #winbar { top: calc(8px + env(safe-area-inset-top)); width: calc(100vw - 20px); }
   .panel { top: calc(38px + env(safe-area-inset-top)); padding: 12px; }
   .panel.left { left: var(--s2); right: var(--s2); width: auto; max-height: calc(100dvh - 150px); overflow-y: auto; }
-  /* 收起时只剩一行：朱印、标题、战况、设置、暂停。自检通过就不占地方，失败才亮出来 */
+  /* 收起时只剩一行：朱印、标题、战况、设置、暂停。「新一局」等展开再点；自检失败时徽章照样挤进这一行 */
   .panel.left.folded { right: auto; display: flex; align-items: center; gap: var(--s2); padding: 6px 8px 6px 10px; overflow: visible; }
   .panel.left.folded h1 { font-size: 18px; letter-spacing: 0.1em; }
-  .panel.left.folded .row.seed, .panel.left.folded .check, .panel.left.folded .badge.ok { display: none; }
+  .panel.left.folded #btn-new, .panel.left.folded .check { display: none; }
   .panel.left.folded button.primary { min-width: 58px; min-height: 32px; }
   .panel.right { display: none; }
   .panel.right.open { display: flex; left: var(--s2); right: var(--s2); width: auto; top: auto; bottom: calc(92px + env(safe-area-inset-bottom)); max-height: 46dvh; }

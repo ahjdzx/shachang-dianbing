@@ -1,14 +1,16 @@
 /**
- * [INPUT]: 依赖 three；依赖 engine/junqi 的 NAMES（两字名）与 GLYPH（单字）。
+ * [INPUT]: 依赖 three；依赖 three/addons 的 mergeGeometries；依赖 engine/junqi 的 NAMES（两字名）与 GLYPH（单字）。
  * [OUTPUT]: 导出 BLOCK（木块尺寸）、createFigure、setCloaked、setStuck、idle、flagTo、flutter。
  * [POS]: render 的棋子工厂。十二个兵种的造型只在这里定义；sim/show 拿到 actor 后只动它的位置、朝向和 parts。
  *        迷雾也在这里收口：蒙布后的棋子外形完全相同，个头、旗子、木块都不泄露兵种。
+ *        省绘制也在这里：人偶和军帐的静止零件由 bake 烘成一个网格，会动的武器、火星、旗面留作独立节点。
  * [PROTOCOL]: Update this header on change, then check CLAUDE.md
  */
 
 // 两支玩具军队：每个棋子是一块军棋木块（顶面印两字名），上面站一个小人偶，背后插一面写着单字的小旗。
 // 人偶的局部前方是 +Z；红方整体转 180° 面向黑方。
 import * as THREE from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { NAMES, GLYPH } from "../engine/junqi.js";
 
 export const BLOCK = { w: 0.9, d: 0.56, h: 0.16 };
@@ -44,6 +46,78 @@ function mesh(geo, material, x = 0, y = 0, z = 0) {
   m.castShadow = true;
   m.receiveShadow = true;
   return m;
+}
+
+// ---- 烘焙：一个刚体组里不单独动的零件合成一个网格，一个人偶从十几次绘制降到一两次 ---------------------
+// 零件的颜色写进顶点色，粗糙度和金属度写进顶点属性 aRM，所以不同材质的零件也能合进同一个网格，
+// 画出来和分开画时逐像素同一套光照。只有正反面（side）不同的零件分开合：披风是双面的。
+const bakedMat = (side) =>
+  memo(`baked${side}`, () => {
+    const m = new THREE.MeshStandardMaterial({ vertexColors: true, side });
+    m.onBeforeCompile = (s) => {
+      s.vertexShader = s.vertexShader
+        .replace("#include <common>", "#include <common>\nattribute vec2 aRM;\nvarying vec2 vRM;")
+        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvRM = aRM;");
+      s.fragmentShader = s.fragmentShader
+        .replace("#include <common>", "#include <common>\nvarying vec2 vRM;")
+        .replace("#include <roughnessmap_fragment>", "float roughnessFactor = vRM.x;")
+        .replace("#include <metalnessmap_fragment>", "float metalnessFactor = vRM.y;");
+    };
+    m.customProgramCacheKey = () => "baked-rm";
+    return m;
+  });
+
+// 一个零件的几何体搬进 node 的坐标系，并把它的材质参数刷成逐顶点属性
+function bakePart(part, toNode) {
+  const geo = part.geometry.clone();
+  geo.deleteAttribute("uv");
+  geo.applyMatrix4(new THREE.Matrix4().multiplyMatrices(toNode, part.matrixWorld));
+  const n = geo.attributes.position.count;
+  const { color, roughness, metalness } = part.material;
+  const rgb = new Float32Array(n * 3);
+  const rm = new Float32Array(n * 2);
+  for (let i = 0; i < n; i++) {
+    rgb.set([color.r, color.g, color.b], i * 3);
+    rm.set([roughness, metalness], i * 2);
+  }
+  geo.setAttribute("color", new THREE.BufferAttribute(rgb, 3));
+  geo.setAttribute("aRM", new THREE.BufferAttribute(rm, 2));
+  return geo;
+}
+
+// 把 node 底下的静止零件烘成网格挂回 node。keep 里的节点会被演出代码单独驱动（武器、火星、旗面），原样保留。
+// 合并后的几何体按 key 缓存：同一个 key 的零件必须长得一样，50 个棋子、一局又一局都共用这一份。
+function bake(node, key, keep = []) {
+  node.updateMatrixWorld(true);
+  const toNode = node.matrixWorld.clone().invert();
+  const parts = [];
+  const walk = (o) => {
+    for (const c of [...o.children]) {
+      if (keep.includes(c)) continue;
+      if (c.isMesh) {
+        if (c.material.isMeshStandardMaterial && !c.material.map && c.castShadow) parts.push(c);
+      } else walk(c);
+    }
+  };
+  walk(node);
+  const sides = [...new Set(parts.map((p) => p.material.side))];
+  for (const side of sides) {
+    const geo = memo(`bake:${key}:${side}`, () => mergeGeometries(parts.filter((p) => p.material.side === side).map((p) => bakePart(p, toNode))));
+    const m = new THREE.Mesh(geo, bakedMat(side));
+    m.castShadow = true;
+    m.receiveShadow = true;
+    node.add(m);
+  }
+  // 拆掉原零件；只为摆位置存在的空组也一起拆
+  for (const p of parts) p.removeFromParent();
+  const prune = (o) => {
+    for (const c of [...o.children]) {
+      if (keep.includes(c) || c.isMesh) continue;
+      prune(c);
+      if (!c.children.length) c.removeFromParent();
+    }
+  };
+  prune(node);
 }
 
 // 字贴图：label 是木块顶面的两字名，flag 是旗面的单字
@@ -217,8 +291,7 @@ const OFFICER = {
 function bomb(a, g) {
   g.add(mesh(box(0.36, 0.045, 0.46), mat(WOOD, 0.65), 0, 0.075, 0));
   for (const s of [-1, 1]) g.add(mesh(box(0.045, 0.05, 0.54), mat(a.dark, 0.6), s * 0.15, 0.028, 0));
-  const ball = mesh(sph(0.2, 16), mat("#1b1c20", 0.25, 0.5), 0, 0.3, 0);
-  g.add(ball);
+  g.add(mesh(sph(0.2, 16), mat("#1b1c20", 0.25, 0.5), 0, 0.3, 0));
   g.add(mesh(cyl(0.05, 0.06, 0.07, 8), mat(a.trim, 0.35, 0.6), 0, 0.51, 0));
   const fuse = mesh(cyl(0.012, 0.012, 0.16, 5), mat("#c9b48a", 0.9), 0.03, 0.61, 0);
   fuse.rotation.z = -0.35;
@@ -227,7 +300,8 @@ function bomb(a, g) {
   spark.position.set(0.06, 0.69, 0);
   g.add(spark);
   g.add(mesh(cyl(0.205, 0.205, 0.03, 16), mat(a.primary, 0.5), 0, 0.3, 0));
-  return { weapon: ball, kind: "none", spark };
+  // 炸弹没有武器：出招时整个身子往前一顶。只有火星会动
+  return { kind: "none", spark };
 }
 
 // 地雷：带触角的扁圆雷，周围一圈沙袋
@@ -342,15 +416,27 @@ export function createFigure(code) {
   const cloak = new THREE.Group(); // 蒙布造型
   tent(a, cloak);
   cloak.visible = false;
-  // 背后的旗：所有兵种同一尺寸，蒙布时不泄露军衔
+  // 背后的旗：所有兵种同一尺寸，蒙布时不泄露军衔。
+  // 旗杆和杆头不会单独动，烘进人偶和军帐（各一份，二者总有一个看得见）；会飘的旗面单独留在 mast 里。
+  // 军旗自己就是一面大旗，不蒙布时不插小旗：它的旗杆只烘进军帐，mast 也只在蒙布时显示。
+  const staff = (scale) => {
+    const g = new THREE.Group();
+    g.scale.setScalar(1 / scale); // 抵消人偶的个头缩放，旗杆在每个兵种身上一样高
+    g.add(mesh(cyl(0.012, 0.012, MAST.h, 6), mat(WOOD), MAST.x, MAST.h / 2, MAST.z), mesh(sph(0.022, 8), mat(a.trim, 0.3, 0.6), MAST.x, MAST.h + 0.01, MAST.z));
+    return g;
+  };
+  if (type !== "F") figure.add(staff(SCALE[type]));
+  cloak.add(staff(1));
   const mast = new THREE.Group();
-  mast.add(mesh(cyl(0.012, 0.012, MAST.h, 6), mat(WOOD), MAST.x, MAST.h / 2, MAST.z));
   const flag = makeFlag(color, GLYPH[type], MAST.fw, MAST.fh);
   flag.position.set(MAST.x, MAST.h - MAST.fh / 2 - 0.02, MAST.z);
   flag.rotation.y = -0.35;
-  mast.add(flag, mesh(sph(0.022, 8), mat(a.trim, 0.3, 0.6), MAST.x, MAST.h + 0.01, MAST.z));
-  // 军旗自己就是一面大旗，不蒙布时不再插小旗
+  mast.add(flag);
   mast.visible = type !== "F";
+  // 烘焙。军帐按颜色共用同一份几何体：蒙着布的子在显卡上就是同一个东西，外形不可能泄露兵种
+  bake(figure, code, [parts.weapon, parts.spark, parts.banner].filter(Boolean));
+  if (parts.weapon) bake(parts.weapon, `${code}-weapon`);
+  bake(cloak, `${color}-cloak`);
   sway.add(figure, cloak, mast);
 
   root.add(body);

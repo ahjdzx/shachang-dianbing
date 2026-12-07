@@ -18,38 +18,27 @@
 
     <section class="panel left" id="controls" aria-label="设置">
       <header>
-        <span class="seal" aria-hidden="true">旗</span>
+        <a class="seal" href="https://ahjdzx.github.io/qiyuan/" title="回棋乐园" aria-label="回棋乐园">旗</a>
         <h1>沙场点兵</h1>
         <span id="selftest" class="badge ok" title="规则引擎自检通过"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6.4l2.4 2.4 4.6-5.3" /></svg>自检</span>
         <button id="btn-record" class="ghost narrow-only" title="棋谱与兵力表">战报</button>
         <button id="btn-fold" class="ghost" title="收起/展开设置">收起来</button>
       </header>
-      <div class="row seed">
-        <span class="k">种子</span><code id="seed">------</code>
-        <button id="btn-new">新一局</button>
-        <button id="btn-replay" title="按原局的设置改动和你的走法精确重放">重演一遍</button>
-      </div>
       <div class="row play">
         <button id="btn-pause" class="primary" aria-pressed="false">暂停</button>
+        <button id="btn-new">新一局</button>
         <label class="check demo-only"><input type="checkbox" id="auto-next" checked />下完自动开下一局</label>
         <span class="seated" id="seat-info"></span>
         <button id="btn-leave" class="ghost seated" title="这盘作废，回到观战">退出</button>
       </div>
       <div class="more">
         <label class="slider"><span>速度</span><input type="range" id="speed" min="0.25" max="3" step="0.05" value="1" /><output id="speed-out">1.0×</output></label>
-        <label class="slider" title="电脑走棋有多爱冒险：越往右越容易走错，也越容易抓住机会"><span>爱冒险</span><input type="range" id="temp" min="0" max="1" step="0.01" value="0.35" /><output id="temp-out">稳重</output></label>
         <div class="fields">
           <label class="field"><span>电脑多厉害</span>
             <select id="depth"><option value="2" selected>2 一般</option><option value="3">3 厉害</option><option value="4">4 特别厉害（更慢）</option></select>
           </label>
           <label class="field"><span>看棋的角度</span>
             <select id="camera"><option value="auto" selected>自动跟着看</option><option value="free">自己转着看</option><option value="top">从上往下看</option><option value="seat">坐在棋盘边</option></select>
-          </label>
-          <label class="field"><span>玩法</span>
-            <select id="mode"><option value="dark" selected>暗棋（看不见对方）</option><option value="open">明棋（看得见对方）</option></select>
-          </label>
-          <label class="field"><span>谁的眼睛</span>
-            <select id="view"><option value="all" selected>双方都看得见</option><option value="r">红方的眼睛</option><option value="b">黑方的眼睛</option></select>
           </label>
           <label class="field red"><span>红方</span>
             <select id="ctl-r"><option value="ai" selected>电脑下</option><option value="human">我来下</option></select>
@@ -74,6 +63,24 @@
           <p>军旗躲在大本营里不能动。抢到对方的军旗，你就赢啦！</p>
           <p>小心：走进大本营的棋子就再也不能动了，它会插上「困」字牌。</p>
           <p>圆形的行营是安全屋，里面的棋子谁也打不到。黑白粗线是铁路，棋子在上面跑得快（只有工兵会拐弯）；细线是小路，一步一步走。两列山界过不去。</p>
+        </details>
+        <details class="grown">
+          <summary>大人用的设置</summary>
+          <div class="body">
+            <div class="row seed">
+              <span class="k">种子</span><code id="seed">------</code>
+              <button id="btn-replay" title="按原局的设置改动和你的走法精确重放">重演一遍</button>
+            </div>
+            <label class="slider" title="电脑走棋有多爱冒险：越往右越容易走错，也越容易抓住机会"><span>爱冒险</span><input type="range" id="temp" min="0" max="1" step="0.01" value="0.35" /><output id="temp-out">稳重</output></label>
+            <div class="fields">
+              <label class="field"><span>玩法</span>
+                <select id="mode"><option value="dark" selected>暗棋（看不见对方）</option><option value="open">明棋（看得见对方）</option></select>
+              </label>
+              <label class="field"><span>谁的眼睛</span>
+                <select id="view"><option value="all" selected>双方都看得见</option><option value="r">红方的眼睛</option><option value="b">黑方的眼睛</option></select>
+              </label>
+            </div>
+          </div>
         </details>
       </div>
     </section>
